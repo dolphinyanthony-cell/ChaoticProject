@@ -1177,4 +1177,594 @@ update = function(){
     "Mode: "+ENGINE.mode+" | Score:"+ENGINE.score;
 };
 
+})();(function(){
+
+// ================= PROGRESSION =================
+ENGINE.progress = ENGINE.progress || {
+  unlocked: {
+    clicker:true,
+    dodge:true,
+    target:false,
+    memory:false
+  },
+  stars:{
+    clicker:0,
+    dodge:0,
+    target:0,
+    memory:0
+  }
+};
+
+// auto save
+function saveProgress(){
+  localStorage.setItem("absurd_progress",JSON.stringify(ENGINE.progress));
+}
+function loadProgress(){
+  let data = JSON.parse(localStorage.getItem("absurd_progress")||"{}");
+  if(data.unlocked) ENGINE.progress.unlocked = data.unlocked;
+  if(data.stars) ENGINE.progress.stars = data.stars;
+}
+loadProgress();
+
+// ================= LEVEL SELECT =================
+ENGINE.mode2 = ENGINE.mode2 || "menu"; 
+// menu, select, gameplay
+
+function levelSelect(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("LEVEL SELECT",canvas.width/2-60,80);
+
+  let modes = ["clicker","dodge","target","memory"];
+
+  modes.forEach((m,i)=>{
+    let y = 140 + i*60;
+
+    let unlocked = ENGINE.progress.unlocked[m];
+
+    ctx.fillStyle = unlocked ? "white" : "gray";
+    ctx.fillText(
+      m.toUpperCase()+" ⭐"+ENGINE.progress.stars[m],
+      canvas.width/2-100,
+      y
+    );
+
+    if(unlocked &&
+       mouse2.down &&
+       mouse2.x>canvas.width/2-100 &&
+       mouse2.x<canvas.width/2+100 &&
+       mouse2.y>y-20 && mouse2.y<y+10){
+        ENGINE.mode = m;
+        ENGINE.mode2 = "gameplay";
+    }
+  });
+
+  // back
+  if(mouse2.down &&
+     mouse2.x<100 && mouse2.y<50){
+      ENGINE.mode2="menu";
+  }
+}
+
+// ================= MAIN HUB MENU =================
+function hubMenu(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("GAME HUB",canvas.width/2-50,100);
+
+  button(canvas.width/2-100,180,200,50,"Play","select");
+}
+
+// ================= TARGET HUNT =================
+let targets = [];
+
+function targetGame(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  if(Math.random()<0.05){
+    targets.push({
+      x:Math.random()*canvas.width,
+      y:Math.random()*canvas.height
+    });
+  }
+
+  targets.forEach((t,i)=>{
+    ctx.fillStyle="yellow";
+    ctx.fillRect(t.x,t.y,20,20);
+
+    if(mouse2.down &&
+       mouse2.x>t.x && mouse2.x<t.x+20 &&
+       mouse2.y>t.y && mouse2.y<t.y+20){
+        targets.splice(i,1);
+        ENGINE.score++;
+    }
+  });
+
+  if(ENGINE.score>20){
+    ENGINE.progress.unlocked.memory = true;
+    ENGINE.progress.stars.target = 3;
+    saveProgress();
+    ENGINE.mode="main";
+  }
+}
+
+// ================= MEMORY GAME =================
+let memTiles = [];
+let flipped = [];
+
+function initMemory(){
+  memTiles=[];
+  flipped=[];
+  for(let i=0;i<8;i++){
+    memTiles.push(i%4);
+  }
+  memTiles.sort(()=>Math.random()-0.5);
+}
+initMemory();
+
+function memoryGame(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  memTiles.forEach((v,i)=>{
+    let x=100+(i%4)*60;
+    let y=150+Math.floor(i/4)*60;
+
+    ctx.fillStyle = flipped.includes(i) ? "white":"gray";
+    ctx.fillRect(x,y,50,50);
+
+    if(flipped.includes(i)){
+      ctx.fillStyle="black";
+      ctx.fillText(v,x+20,y+30);
+    }
+
+    if(mouse2.down &&
+       mouse2.x>x && mouse2.x<x+50 &&
+       mouse2.y>y && mouse2.y<y+50){
+        if(!flipped.includes(i)) flipped.push(i);
+    }
+  });
+
+  if(flipped.length>=2){
+    let [a,b]=flipped.slice(-2);
+    if(memTiles[a]!==memTiles[b]){
+      setTimeout(()=>flipped.splice(-2,2),300);
+    }
+  }
+
+  if(flipped.length===memTiles.length){
+    ENGINE.progress.stars.memory = 3;
+    saveProgress();
+    ENGINE.mode="main";
+    initMemory();
+  }
+}
+
+// ================= OVERRIDE UPDATE =================
+let oldUpdate6 = update;
+
+update = function(){
+
+  if(ENGINE.mode2==="menu"){
+    hubMenu();
+  }
+  else if(ENGINE.mode2==="select"){
+    levelSelect();
+  }
+  else if(ENGINE.mode2==="gameplay"){
+
+    if(ENGINE.mode==="clicker") clickGame();
+    else if(ENGINE.mode==="dodge") dodgeGame();
+    else if(ENGINE.mode==="target") targetGame();
+    else if(ENGINE.mode==="memory") memoryGame();
+  }
+
+  document.getElementById("ui").innerText =
+    "Hub Mode:"+ENGINE.mode2+
+    " | Game:"+ENGINE.mode+
+    " | Score:"+ENGINE.score;
+};
+
+})();(function(){
+
+// ================= PROFILE =================
+ENGINE.profile = ENGINE.profile || {
+  name: "Player"+Math.floor(Math.random()*1000),
+  avatar: 0
+};
+
+const avatars = ["😀","😎","🤖","👾","🔥","🐱"];
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="u"){
+    let newName = prompt("Enter name:");
+    if(newName) ENGINE.profile.name = newName;
+  }
+  if(e.key==="v"){
+    ENGINE.profile.avatar = (ENGINE.profile.avatar+1)%avatars.length;
+  }
+});
+
+// ================= LOBBY =================
+ENGINE.lobby = ENGINE.lobby || {
+  players: [],
+  chat: [],
+  rooms: []
+};
+
+function simulatePlayers(){
+  if(Math.random()<0.02){
+    ENGINE.lobby.players.push({
+      name:"User"+Math.floor(Math.random()*1000),
+      avatar:avatars[Math.floor(Math.random()*avatars.length)]
+    });
+  }
+
+  if(Math.random()<0.01 && ENGINE.lobby.players.length>0){
+    ENGINE.lobby.players.pop();
+  }
+}
+
+// ================= CHAT =================
+function lobbyChat(){
+  if(Math.random()<0.02){
+    ENGINE.lobby.chat.push(
+      ENGINE.lobby.players.length>0
+      ? ENGINE.lobby.players[Math.floor(Math.random()*ENGINE.lobby.players.length)].name+": hi"
+      : "System: waiting for players..."
+    );
+
+    ENGINE.lobby.chat = ENGINE.lobby.chat.slice(-6);
+  }
+}
+
+function drawChat(){
+  ENGINE.lobby.chat.forEach((msg,i)=>{
+    ctx.fillStyle="white";
+    ctx.fillText(msg,20,canvas.height-120+i*18);
+  });
+}
+
+// ================= ROOMS =================
+function simulateRooms(){
+  if(Math.random()<0.02){
+    ENGINE.lobby.rooms.push({
+      id:Math.floor(Math.random()*10000),
+      players:Math.floor(Math.random()*5)+1
+    });
+  }
+
+  ENGINE.lobby.rooms = ENGINE.lobby.rooms.slice(-5);
+}
+
+// ================= LOBBY UI =================
+ENGINE.inLobby = false;
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="m") ENGINE.inLobby = !ENGINE.inLobby;
+});
+
+function drawLobby(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("LOBBY",canvas.width/2-30,60);
+
+  // profile
+  ctx.fillText(
+    avatars[ENGINE.profile.avatar]+" "+ENGINE.profile.name,
+    20,40
+  );
+
+  // players
+  ctx.fillText("Players:",20,80);
+  ENGINE.lobby.players.forEach((p,i)=>{
+    ctx.fillText(p.avatar+" "+p.name,20,100+i*20);
+  });
+
+  // rooms
+  ctx.fillText("Rooms:",250,80);
+  ENGINE.lobby.rooms.forEach((r,i)=>{
+    ctx.fillText("Room "+r.id+" ("+r.players+")",250,100+i*20);
+
+    if(mouse2.down &&
+       mouse2.x>250 && mouse2.x<450 &&
+       mouse2.y>90+i*20 && mouse2.y<110+i*20){
+        ENGINE.mode2="gameplay";
+        ENGINE.mode="clicker"; // join a game
+        ENGINE.inLobby=false;
+    }
+  });
+
+  // buttons
+  button(canvas.width-200,50,150,40,"Quick Match","quick");
+
+  drawChat();
+}
+
+// ================= QUICK MATCH =================
+function quickMatch(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("MATCHMAKING...",canvas.width/2-60,200);
+
+  if(Math.random()<0.05){
+    ENGINE.mode="dodge";
+    ENGINE.mode2="gameplay";
+  }
+}
+
+// ================= GLOBAL STATS =================
+ENGINE.globalStats = ENGINE.globalStats || {
+  totalPlayers: 0,
+  gamesPlayed: 0
+};
+
+function updateGlobalStats(){
+  ENGINE.globalStats.totalPlayers = ENGINE.lobby.players.length;
+
+  if(Math.random()<0.01){
+    ENGINE.globalStats.gamesPlayed++;
+  }
+}
+
+// ================= OVERRIDE UPDATE =================
+let oldUpdate7 = update;
+
+update = function(){
+
+  simulatePlayers();
+  simulateRooms();
+  lobbyChat();
+  updateGlobalStats();
+
+  if(ENGINE.inLobby){
+    drawLobby();
+  }
+  else if(ENGINE.mode==="quick"){
+    quickMatch();
+  }
+  else{
+    oldUpdate7();
+  }
+
+  document.getElementById("ui").innerText =
+    "User:"+ENGINE.profile.name+
+    " | Players:"+ENGINE.globalStats.totalPlayers+
+    " | Games:"+ENGINE.globalStats.gamesPlayed;
+};
+
+})();(function(){
+
+// ================= TITLE SCREEN =================
+ENGINE.screen = ENGINE.screen || "title"; 
+// title, menu, story, credits, settings
+
+function titleScreen(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("ABSURD ENGINE",canvas.width/2-70,150);
+  ctx.fillText("Click to Start",canvas.width/2-60,200);
+
+  if(mouse2.down){
+    ENGINE.screen="menu";
+  }
+}
+
+// ================= MENU =================
+function mainMenu2(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  button(canvas.width/2-100,150,200,40,"Story Mode","story");
+  button(canvas.width/2-100,210,200,40,"Game Hub","hub");
+  button(canvas.width/2-100,270,200,40,"Settings","settings");
+  button(canvas.width/2-100,330,200,40,"Credits","credits");
+}
+
+// ================= SETTINGS =================
+ENGINE.settings = ENGINE.settings || {
+  volume:1,
+  difficulty:1
+};
+
+function settingsMenu(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("SETTINGS",200,100);
+
+  ctx.fillText("Volume: "+ENGINE.settings.volume,200,150);
+  ctx.fillText("Difficulty: "+ENGINE.settings.difficulty,200,180);
+
+  if(keys["ArrowUp"]) ENGINE.settings.volume+=0.01;
+  if(keys["ArrowDown"]) ENGINE.settings.volume-=0.01;
+
+  if(keys["ArrowRight"]) ENGINE.settings.difficulty+=0.1;
+  if(keys["ArrowLeft"]) ENGINE.settings.difficulty-=0.1;
+}
+
+// ================= SOUND ENGINE =================
+let audioCtx;
+function playBeep(freq=200){
+  if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+
+  let osc = audioCtx.createOscillator();
+  let gain = audioCtx.createGain();
+
+  osc.frequency.value = freq;
+  gain.gain.value = 0.05 * ENGINE.settings.volume;
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.1);
+}
+
+// ================= STORY MODE =================
+ENGINE.story = ENGINE.story || {
+  level:0,
+  timer:0
+};
+
+function storyMode(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("LEVEL "+ENGINE.story.level,50,50);
+
+  ENGINE.story.timer++;
+
+  // simple progression
+  if(ENGINE.story.timer % 120 === 0){
+    spawnEnemy();
+  }
+
+  // boss level
+  if(ENGINE.story.level===3){
+    bossFight();
+  }
+
+  if(ENGINE.story.timer>600){
+    ENGINE.story.level++;
+    ENGINE.story.timer=0;
+  }
+}
+
+// ================= BOSS FIGHT =================
+let boss = null;
+
+function bossFight(){
+  if(!boss){
+    boss = new Entity(canvas.width/2,100,"boss2");
+    boss.hp = 300;
+  }
+
+  ctx.fillStyle="red";
+  ctx.fillRect(boss.x,boss.y,80,80);
+
+  // attack pattern
+  if(Math.random()<0.05){
+    ENGINE.bullets.push({
+      x:boss.x,
+      y:boss.y,
+      vx:(Math.random()-0.5)*6,
+      vy:4,
+      size:6,
+      enemy:true
+    });
+  }
+
+  boss.x += Math.sin(ENGINE.time*0.05)*3;
+
+  // collision
+  ENGINE.bullets.forEach(b=>{
+    if(!b.enemy &&
+       b.x>boss.x && b.x<boss.x+80 &&
+       b.y>boss.y && b.y<boss.y+80){
+        boss.hp -= player.weapon.damage;
+        playBeep(400);
+    }
+  });
+
+  if(boss.hp<=0){
+    unlockAchievement("Boss Defeated");
+    ENGINE.story.level++;
+    boss=null;
+  }
+}
+
+// ================= ACHIEVEMENTS =================
+ENGINE.achievements = ENGINE.achievements || [];
+
+function unlockAchievement(name){
+  if(!ENGINE.achievements.includes(name)){
+    ENGINE.achievements.push(name);
+    playBeep(600);
+  }
+}
+
+function drawAchievements(){
+  ENGINE.achievements.forEach((a,i)=>{
+    ctx.fillStyle="yellow";
+    ctx.fillText("🏆 "+a,20,200+i*20);
+  });
+}
+
+// ================= CUTSCENES =================
+ENGINE.cut = null;
+
+function triggerCut(text){
+  ENGINE.cut = {text, timer:120};
+}
+
+function cutscene(){
+  if(ENGINE.cut){
+    ctx.fillStyle="black";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="white";
+    ctx.fillText(ENGINE.cut.text,200,200);
+
+    ENGINE.cut.timer--;
+    if(ENGINE.cut.timer<=0) ENGINE.cut=null;
+  }
+}
+
+// ================= CREDITS =================
+function credits(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("CREDITS",200,100);
+  ctx.fillText("You built this chaos.",200,150);
+}
+
+// ================= OVERRIDE UPDATE =================
+let oldUpdate8 = update;
+
+update = function(){
+
+  if(ENGINE.screen==="title"){
+    titleScreen();
+  }
+  else if(ENGINE.screen==="menu"){
+    mainMenu2();
+  }
+  else if(ENGINE.screen==="settings"){
+    settingsMenu();
+  }
+  else if(ENGINE.screen==="credits"){
+    credits();
+  }
+  else if(ENGINE.screen==="story"){
+    storyMode();
+    drawAchievements();
+  }
+  else if(ENGINE.screen==="hub"){
+    oldUpdate8();
+  }
+
+  cutscene();
+
+  document.getElementById("ui").innerText =
+    "Screen:"+ENGINE.screen+
+    " | Level:"+ENGINE.story.level+
+    " | Achievements:"+ENGINE.achievements.length;
+};
+
 })();
