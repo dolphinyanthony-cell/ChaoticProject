@@ -824,4 +824,357 @@ update = function(){
     " | Editor:"+(ENGINE.editor?"ON":"OFF");
 };
 
+})();(function(){
+
+// ================= PAUSE MENU =================
+ENGINE.paused = false;
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape") ENGINE.paused = !ENGINE.paused;
+});
+
+function pauseMenu(){
+  if(!ENGINE.paused) return;
+
+  ctx.fillStyle="rgba(0,0,0,0.8)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("PAUSED",canvas.width/2-40,canvas.height/2);
+}
+
+// ================= STATS =================
+ENGINE.stats = ENGINE.stats || {
+  kills:0,
+  coinsEarned:0,
+  shotsFired:0
+};
+
+// ================= NPC SYSTEM =================
+ENGINE.npcs = ENGINE.npcs || [];
+
+function spawnNPC(){
+  ENGINE.npcs.push({
+    x:Math.random()*canvas.width,
+    y:Math.random()*canvas.height,
+    text:["Hello","Need help?","Good luck"],
+    index:0
+  });
+}
+
+function npcSystem(){
+  if(Math.random()<0.005) spawnNPC();
+
+  ENGINE.npcs.forEach(n=>{
+    ctx.fillStyle="lime";
+    ctx.fillRect(n.x,n.y,20,20);
+
+    if(Math.abs(player.x-n.x)<30 && Math.abs(player.y-n.y)<30){
+      ctx.fillStyle="white";
+      ctx.fillText(n.text[n.index],n.x,n.y-10);
+
+      if(keys["f"]){
+        n.index = (n.index+1)%n.text.length;
+      }
+    }
+  });
+}
+
+// ================= QUEST CHAINS =================
+ENGINE.quest = ENGINE.quest || {
+  step:0,
+  progress:0
+};
+
+function questSystem(){
+  let q = ENGINE.quest;
+
+  if(q.step===0){
+    ctx.fillText("Quest: Defeat 5 enemies",20,120);
+    if(q.progress>=5){
+      q.step=1; q.progress=0;
+      ENGINE.coins+=20;
+    }
+  }
+
+  if(q.step===1){
+    ctx.fillText("Quest: Collect 10 coins",20,120);
+    if(ENGINE.coins>=10){
+      q.step=2;
+      ENGINE.coins-=10;
+    }
+  }
+
+  if(q.step===2){
+    ctx.fillText("Quest Complete!",20,120);
+  }
+}
+
+// ================= CHARACTER CUSTOMIZATION =================
+ENGINE.skinHue = ENGINE.skinHue || 180;
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="c"){
+    ENGINE.skinHue = Math.random()*360;
+    player.color = `hsl(${ENGINE.skinHue},100%,50%)`;
+  }
+});
+
+// ================= PATHFINDING ENEMIES =================
+function smartAI(e){
+  if(e.type!=="enemy") return;
+
+  let dx = player.x - e.x;
+  let dy = player.y - e.y;
+
+  e.vx += dx * 0.001;
+  e.vy += dy * 0.001;
+}
+
+// ================= ECONOMY =================
+function sellItem(){
+  if(ENGINE.inventory.length>0){
+    ENGINE.inventory.pop();
+    ENGINE.coins += 5;
+  }
+}
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="x") sellItem();
+});
+
+// ================= CHAT =================
+ENGINE.chat = ENGINE.chat || [];
+
+function chatSystem(){
+  if(Math.random()<0.01){
+    ENGINE.chat.push("User"+Math.floor(Math.random()*100)+": hello");
+    ENGINE.chat = ENGINE.chat.slice(-5);
+  }
+
+  ENGINE.chat.forEach((msg,i)=>{
+    ctx.fillStyle="white";
+    ctx.fillText(msg,20,canvas.height-100+i*20);
+  });
+}
+
+// ================= CUTSCENES =================
+ENGINE.cutscene = null;
+
+function triggerCutscene(){
+  ENGINE.cutscene = {timer:120};
+}
+
+function cutsceneSystem(){
+  if(Math.random()<0.0005) triggerCutscene();
+
+  if(ENGINE.cutscene){
+    ctx.fillStyle="black";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="white";
+    ctx.fillText("A strange force appears...",200,200);
+
+    ENGINE.cutscene.timer--;
+    if(ENGINE.cutscene.timer<=0) ENGINE.cutscene=null;
+  }
+}
+
+// ================= BULLET TRACKING =================
+let oldClick = document.onclick;
+document.addEventListener("click",()=>{
+  ENGINE.stats.shotsFired++;
+});
+
+// ================= OVERRIDE UPDATE =================
+let oldUpdate4 = update;
+
+update = function(){
+
+  if(ENGINE.paused){
+    pauseMenu();
+    requestAnimationFrame(update);
+    return;
+  }
+
+  oldUpdate4();
+
+  npcSystem();
+  questSystem();
+  chatSystem();
+  cutsceneSystem();
+
+  ENGINE.entities.forEach(e=>{
+    smartAI(e);
+
+    if(e.type==="enemy" && e.hp<=0){
+      ENGINE.stats.kills++;
+      ENGINE.quest.progress++;
+    }
+  });
+
+  document.getElementById("ui").innerText +=
+    " | Kills:"+ENGINE.stats.kills+
+    " | Shots:"+ENGINE.stats.shotsFired;
+};
+
+})();(function(){
+
+// ================= MODE SYSTEM =================
+ENGINE.mode = ENGINE.mode || "main"; 
+// main, clicker, dodge, game (your original)
+
+let mouse2 = {x:0,y:0,down:false};
+
+canvas.addEventListener("mousemove",e=>{
+  mouse2.x = e.clientX;
+  mouse2.y = e.clientY;
+});
+canvas.addEventListener("mousedown",()=>mouse2.down=true);
+canvas.addEventListener("mouseup",()=>mouse2.down=false);
+
+// ================= BUTTON =================
+function button(x,y,w,h,text,mode){
+  ctx.fillStyle="rgba(0,0,0,0.7)";
+  ctx.fillRect(x,y,w,h);
+
+  ctx.fillStyle="white";
+  ctx.fillText(text,x+10,y+25);
+
+  if(
+    mouse2.down &&
+    mouse2.x>x && mouse2.x<x+w &&
+    mouse2.y>y && mouse2.y<y+h
+  ){
+    ENGINE.mode = mode;
+  }
+}
+
+// ================= MAIN MENU =================
+function mainMenu(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("ABSURD ENGINE",canvas.width/2-60,100);
+
+  button(canvas.width/2-100,150,200,40,"Play Main Game","game");
+  button(canvas.width/2-100,210,200,40,"Click Rush","clicker");
+  button(canvas.width/2-100,270,200,40,"Dodge Box","dodge");
+}
+
+// ================= CLICK RUSH =================
+let clickScore = 0;
+let clickTime = 300;
+
+function clickGame(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="white";
+  ctx.fillText("CLICK RUSH",50,50);
+  ctx.fillText("Score: "+clickScore,50,80);
+
+  let bx = canvas.width/2-50;
+  let by = canvas.height/2-50;
+
+  ctx.fillStyle="red";
+  ctx.fillRect(bx,by,100,100);
+
+  if(
+    mouse2.down &&
+    mouse2.x>bx && mouse2.x<bx+100 &&
+    mouse2.y>by && mouse2.y<by+100
+  ){
+    clickScore++;
+    mouse2.down=false;
+  }
+
+  clickTime--;
+  if(clickTime<=0){
+    ENGINE.score += clickScore;
+    ENGINE.mode = "main";
+    clickScore = 0;
+    clickTime = 300;
+  }
+}
+
+// ================= DODGE GAME =================
+let dodgePlayer = {x:200,y:200,size:20};
+let dodgeEnemies = [];
+
+function dodgeGame(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // movement
+  if(keys["a"]) dodgePlayer.x -= 5;
+  if(keys["d"]) dodgePlayer.x += 5;
+  if(keys["w"]) dodgePlayer.y -= 5;
+  if(keys["s"]) dodgePlayer.y += 5;
+
+  ctx.fillStyle="cyan";
+  ctx.fillRect(dodgePlayer.x,dodgePlayer.y,20,20);
+
+  // spawn enemies
+  if(Math.random()<0.05){
+    dodgeEnemies.push({
+      x:Math.random()*canvas.width,
+      y:0,
+      vy:4+Math.random()*4
+    });
+  }
+
+  dodgeEnemies.forEach((e,i)=>{
+    e.y += e.vy;
+    ctx.fillStyle="red";
+    ctx.fillRect(e.x,e.y,20,20);
+
+    if(
+      dodgePlayer.x<e.x+20 &&
+      dodgePlayer.x+20>e.x &&
+      dodgePlayer.y<e.y+20 &&
+      dodgePlayer.y+20>e.y
+    ){
+      ENGINE.mode="main";
+      dodgeEnemies=[];
+    }
+
+    if(e.y>canvas.height) dodgeEnemies.splice(i,1);
+  });
+}
+
+// ================= EXIT BUTTON =================
+function exitButton(){
+  button(canvas.width-120,20,100,40,"EXIT","main");
+}
+
+// ================= OVERRIDE UPDATE =================
+let oldUpdate5 = update;
+
+update = function(){
+
+  if(ENGINE.mode==="main"){
+    mainMenu();
+  }
+
+  else if(ENGINE.mode==="clicker"){
+    clickGame();
+    exitButton();
+  }
+
+  else if(ENGINE.mode==="dodge"){
+    dodgeGame();
+    exitButton();
+  }
+
+  else if(ENGINE.mode==="game"){
+    oldUpdate5();
+    exitButton();
+  }
+
+  document.getElementById("ui").innerText =
+    "Mode: "+ENGINE.mode+" | Score:"+ENGINE.score;
+};
+
 })();
