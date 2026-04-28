@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>ABSURD ENGINE</title>
+  <style>
+    body { margin:0; overflow:hidden; background:#0a0a0a; color:white; font-family:monospace; }
+    canvas { display:block; }
+    #ui { position:absolute; top:10px; left:10px; }
+  </style>
+</head>
+<body>
+<div id="ui"></div>
+<canvas id="game"></canvas>
+
+<script>
+// ================= CORE =================
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let ENGINE = {
+  entities: [],
+  bullets: [],
+  particles: [],
+  ghosts: [],
+  time: 0,
+  score: 0,
+  chaos: 0
+};
+
+// ================= ENTITY =================
+class Entity {
+  constructor(x,y,type="generic"){
+    this.x=x; this.y=y;
+    this.vx=0; this.vy=0;
+    this.size=20;
+    this.type=type;
+    this.hp=100;
+    this.color=`hsl(${Math.random()*360},100%,50%)`;
+  }
+
+  update(){
+    this.x+=this.vx;
+    this.y+=this.vy;
+  }
+
+  draw(){
+    ctx.fillStyle=this.color;
+    ctx.fillRect(this.x,this.y,this.size,this.size);
+  }
+}
+
+// ================= PLAYER =================
+let player = new Entity(200,200,"player");
+player.speed=0.6;
+player.jump=-12;
+player.weapon={ cooldown:0, fireRate:12, damage:10 };
+ENGINE.entities.push(player);
+
+// ================= INPUT =================
+let keys={};
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+// ================= SYSTEMS =================
+function movement(e){
+  if(e.type==="player"){
+    if(keys["a"]) e.vx-=e.speed;
+    if(keys["d"]) e.vx+=e.speed;
+    if(keys["w"]) e.vy=e.jump;
+  }
+}
+
+function gravity(e){
+  e.vy+=0.6;
+}
+
+function bounds(e){
+  if(e.y>canvas.height-e.size){
+    e.y=canvas.height-e.size;
+    e.vy=0;
+  }
+}
+
+// ================= ENEMIES =================
+function spawnEnemy(){
+  let e=new Entity(canvas.width,Math.random()*canvas.height,"enemy");
+  e.vx=-Math.random()*4-2;
+  e.size=10+Math.random()*30;
+  ENGINE.entities.push(e);
+}
+
+// ================= SHOOT =================
+document.addEventListener("click",()=>{
+  if(player.weapon.cooldown<=0){
+    ENGINE.bullets.push({
+      x:player.x,
+      y:player.y,
+      vx:10,
+      size:5
+    });
+    player.weapon.cooldown=player.weapon.fireRate;
+  }
+});
+
+// ================= COLLISION =================
+function hit(a,b){
+  return a.x<b.x+b.size && a.x+a.size>b.x &&
+         a.y<b.y+b.size && a.y+a.size>b.y;
+}
+
+// ================= PARTICLES =================
+class Particle{
+  constructor(x,y){
+    this.x=x; this.y=y;
+    this.vx=(Math.random()-0.5)*6;
+    this.vy=(Math.random()-0.5)*6;
+    this.life=40+Math.random()*40;
+    this.size=Math.random()*3;
+    this.color=`hsl(${Math.random()*360},100%,60%)`;
+  }
+  update(){
+    this.x+=this.vx;
+    this.y+=this.vy;
+    this.life--;
+  }
+  draw(){
+    ctx.fillStyle=this.color;
+    ctx.fillRect(this.x,this.y,this.size,this.size);
+  }
+}
+
+function explosion(x,y){
+  for(let i=0;i<15;i++){
+    ENGINE.particles.push(new Particle(x,y));
+  }
+}
+
+// ================= QUIZ =================
+let quiz=false;
+
+function quizSystem(){
+  if(!quiz && Math.random()<0.001) quiz=true;
+
+  if(quiz){
+    ctx.fillStyle="white";
+    ctx.fillText("3+5? press 8",200,200);
+
+    if(keys["8"]){
+      ENGINE.score+=10;
+      quiz=false;
+    }
+  }
+}
+
+// ================= GHOSTS =================
+function ghostSystem(){
+  if(Math.random()<0.02){
+    ENGINE.ghosts.push({
+      x:Math.random()*canvas.width,
+      y:Math.random()*canvas.height,
+      vx:Math.random()*4-2,
+      vy:Math.random()*4-2
+    });
+  }
+
+  ENGINE.ghosts.forEach(g=>{
+    g.x+=g.vx;
+    g.y+=g.vy;
+
+    ctx.fillStyle="rgba(0,255,255,0.2)";
+    ctx.fillRect(g.x,g.y,20,20);
+  });
+}
+
+// ================= LOOP =================
+function update(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ENGINE.time++;
+
+  if(ENGINE.time%80===0) spawnEnemy();
+
+  ENGINE.entities.forEach(e=>{
+    movement(e);
+    gravity(e);
+    bounds(e);
+    e.update();
+    e.draw();
+  });
+
+  // bullets
+  ENGINE.bullets.forEach((b,i)=>{
+    b.x+=b.vx;
+    ctx.fillStyle="yellow";
+    ctx.fillRect(b.x,b.y,b.size,b.size);
+
+    ENGINE.entities.forEach(e=>{
+      if(e.type==="enemy" && hit(b,e)){
+        e.hp-=player.weapon.damage;
+        explosion(e.x,e.y);
+        ENGINE.score++;
+      }
+    });
+
+    if(b.x>canvas.width) ENGINE.bullets.splice(i,1);
+  });
+
+  player.weapon.cooldown--;
+
+  // particles
+  ENGINE.particles.forEach((p,i)=>{
+    p.update();
+    p.draw();
+    if(p.life<=0) ENGINE.particles.splice(i,1);
+  });
+
+  ghostSystem();
+  quizSystem();
+
+  document.getElementById("ui").innerText =
+    "HP:"+player.hp+
+    " Score:"+ENGINE.score+
+    " Entities:"+ENGINE.entities.length;
+
+  requestAnimationFrame(update);
+}
+
+update();
+</script>
+</body>
+</html>
